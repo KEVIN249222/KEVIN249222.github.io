@@ -17,6 +17,9 @@ jobs:
     timeout-minutes: 12
     environment: github-pages
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Copy and verify the existing public site
         shell: bash
         run: |
@@ -87,6 +90,29 @@ jobs:
           print(f'Verified {len(rows)} website files')
           PY
           touch .nojekyll
+      - name: Publish the uploaded GIOTTO edition at /giotto/
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' '771ed0babc6f1af37aa5b8d9daad7963027e8ebb34cbfeadd55933ce01961f03' 'GIOTTO-Static.zip' | sha256sum -c
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          target = Path('public/giotto')
+          with ZipFile('GIOTTO-Static.zip') as archive:
+              names = archive.namelist()
+              assert len(names) == 35 and len(set(names)) == 35 and 'index.html' in names
+              for name in names:
+                  path = Path(name)
+                  assert not path.is_absolute() and not any(part.startswith('.') for part in path.parts)
+                  assert path.suffix in {'.html','.js','.css','.xml','.png','.svg','.woff','.woff2','.txt','.webp','.jpg'}
+                  data = archive.read(name)
+                  if path.suffix in {'.html', '.xml'}:
+                      data = data.replace(b'https://giotto.milky-hippo-3962.chatgpt.site/', b'https://kevin249222.github.io/giotto/')
+                  file = target / path
+                  file.parent.mkdir(parents=True, exist_ok=True)
+                  file.write_bytes(data)
+          PY
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
