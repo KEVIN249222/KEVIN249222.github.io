@@ -1,0 +1,93 @@
+name: Publish Giotto portfolio
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: giotto-pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: github-pages
+    steps:
+      - name: Copy and verify the existing public site
+        shell: bash
+        run: |
+          set -euo pipefail
+          export origin=https://giotto.milky-hippo-3962.chatgpt.site
+          mkdir public
+          cd public
+          cat >/tmp/giotto-files <<'FILES'
+          assets/boot.js
+          assets/fold.js
+          assets/gallery.css
+          assets/giotto.css
+          assets/giotto.js
+          assets/icon.svg
+          assets/portrait-edition.css
+          assets/portrait-edition.js
+          assets/portrait-mask.svg
+          fonts/OFL-Geist.txt
+          fonts/OFL-Manrope.txt
+          fonts/OFL-Noto.txt
+          fonts/OFL-ibmplexmono.txt
+          fonts/OFL-spacegrotesk.txt
+          fonts/geist.woff2
+          fonts/manrope-latin.woff
+          fonts/mono.woff
+          fonts/noto.woff
+          fonts/space.woff
+          index.html
+          lite.html
+          media/document-film.svg
+          media/floor-film.svg
+          media/fold-0.webp
+          media/fold-1.webp
+          media/fold-2.webp
+          media/fold-3.webp
+          media/fold-4.webp
+          media/giotto-avatar-1024.webp
+          media/giotto-avatar-640.webp
+          media/giotto-avatar.jpg
+          media/pause-film.svg
+          media/phishguard-screen.webp
+          media/portrait-matte-1024.webp
+          media/portrait-matte-480.png
+          media/portrait-matte-640.webp
+          media/pose-film.svg
+          work/document.html
+          work/floorsense.html
+          work/pause.html
+          work/pause/model.html
+          work/phishing.html
+          work/pose.html
+          FILES
+          xargs -P 4 -I '{}' bash -ec 'file="$1"; mkdir -p "$(dirname "$file")"; curl -fsSL --proto "=https" --proto-redir "=https" --retry 2 --max-time 40 "$origin/$file" -o "$file"' _ '{}' </tmp/giotto-files
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, re
+          rows = []
+          for name in Path('/tmp/giotto-files').read_text().splitlines():
+              path = Path(name)
+              public = path.read_bytes()
+              if name.endswith('.html'):
+                  public = re.sub(rb'<script>\(function\(\)\{function c\(\)\{var b=a\.contentDocument.*?</script>(?=</body>)', b'', public, flags=re.S)
+              rows.append(f'{hashlib.sha256(public).hexdigest()}  {name}\n')
+              if name.endswith('.html'):
+                  public = public.replace(b'https://giotto.milky-hippo-3962.chatgpt.site', b'https://kevin249222.github.io')
+                  path.write_bytes(public)
+          assert hashlib.sha256(''.join(rows).encode()).hexdigest() == '0ab7d72ceaafaa436a33fdaca1d50601017803108c1a6065f020375c53ce99aa', 'Public files differ from the verified release; refusing to deploy.'
+          print(f'Verified {len(rows)} website files')
+          PY
+          touch .nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - uses: actions/deploy-pages@v4
